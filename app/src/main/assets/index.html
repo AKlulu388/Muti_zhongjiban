@@ -2225,7 +2225,7 @@ function formatStem(s){
   function flush(){
     if(!opts.length)return;
     var maxW=0;optsRaw.forEach(function(o){var w=optWidth(o);if(w>maxW)maxW=w;});
-    var cls=maxW<=6?'opts-4':(maxW<=24?'opts-2':'opts-1');
+    var cls=maxW<=13?'opts-4':(maxW<=20?'opts-2':'opts-1');
     html+='<div class="opts '+cls+'">'+opts.map(function(o){return '<div class="opt">'+o+'</div>';}).join('')+'</div>';
     opts=[];optsRaw=[];
   }
@@ -3436,7 +3436,7 @@ function paperPdfHtml(p){
     '.pq.sub .subno{font-weight:700}',
     '.stem-render,.qcell,.qbody{background:none!important;border:0!important;padding:0!important;box-shadow:none!important}',
     '.opts{display:grid!important;margin:1mm 0 0!important;gap:1.5mm 6mm!important}',
-    '.opts.opts-1{grid-template-columns:repeat(2,minmax(0,1fr))!important}',
+    '.opts.opts-1{grid-template-columns:minmax(0,1fr)!important}',
     '.opts.opts-2{grid-template-columns:repeat(2,minmax(0,1fr))!important}',
     '.opts.opts-4{grid-template-columns:repeat(4,minmax(0,1fr))!important}',
     '.opt{background:none!important;border:0!important;padding:0!important;min-width:0!important;font-size:12pt}',
