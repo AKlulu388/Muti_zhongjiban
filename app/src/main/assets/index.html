@@ -3523,7 +3523,7 @@ document.querySelectorAll('.navi[data-view]').forEach(function(b){
 
 /* ===== v2.10.0 三天试用 + 激活码 ===== */
 /*LIC-START*/
-var TRIAL_DAYS=3,TRIAL_HARD_END='2026-12-03';
+var TRIAL_DAYS=3,TRIAL_HARD_END='2099-12-31'; // 已停用硬截止：试用期只按首次启动时间起算，改天数无需重新打包日期
 /* 密钥不落地成明文：运行时由 SHA-256 派生流解出 */
 function _licDec(cipher,salt){var kb=sha256Bytes(_utf8(salt));var bin=atob(cipher);var o="";for(var i=0;i<bin.length;i++){o+=String.fromCharCode(bin.charCodeAt(i)^kb[(i*13+i%3)%32]);}return o;}
 var _LIC_C1=["gJIzLNrC6ywFobeLJ1Ms4JH9BHp+xKY7K3kkrnJzfHe/"].join("");
@@ -3583,11 +3583,11 @@ function trialMarkerWrite(ts){try{if(window.AndroidTrial&&typeof window.AndroidT
 function trialStartTs(){var mk=trialMarkerRead();var st=tLoad('mt.trialStart',null);if(mk!==null&&(!st||mk<st)){st=mk;tSave('mt.trialStart',st);}if(!st){st=trialNow();tSave('mt.trialStart',st);}if(mk===null)trialMarkerWrite(st);return st;}
 function licInfo(){var l=tLoad('mt.lic',null);if(!l)return null;if(typeof l==='string')return {plan:'PM'};return l;}
 function licExpired(){var l=licInfo();if(!l||l.plan==='PM')return false;return trialNow()>(l.end||0);}
-function trialExpired(){if(licInfo()&&!licExpired())return false;var now=trialNow();if(now>new Date(TRIAL_HARD_END+'T23:59:59').getTime())return true;return now-trialStartTs()>TRIAL_DAYS*86400000;}
+function trialExpired(){if(licInfo()&&!licExpired())return false;return trialNow()-trialStartTs()>TRIAL_DAYS*86400000;}
 function renderTrialInfo(){var l=licInfo();var el=$('meTrialLeft');var txt;
   if(l&&!licExpired()){txt=l.plan==='PM'?'正式版（永久）':'正式版 · 剩余 '+Math.max(0,Math.ceil((l.end-trialNow())/86400000))+' 天';}
   else if(l&&licExpired()){txt='授权已到期，请续费';}
-  else{var st=trialStartTs();var left=Math.max(0,Math.ceil((Math.min(st+TRIAL_DAYS*86400000,new Date(TRIAL_HARD_END+'T23:59:59').getTime())-trialNow())/86400000));txt=left>0?('试用中 · 剩余 '+left+' 天'):'试用已结束';}
+  else{var st=trialStartTs();var left=Math.max(0,Math.ceil((st+TRIAL_DAYS*86400000-trialNow())/86400000));txt=left>0?('试用中 · 剩余 '+left+' 天'):'试用已结束';}
   if(el)el.textContent=txt;if($('meDevId'))$('meDevId').textContent=trialDevId();if($('trialFoldSub'))$('trialFoldSub').textContent=txt;}
 function trialCheck(){var el=$('trialLock');if(el){if(trialExpired()){el.style.display='flex';if($('trialDev'))$('trialDev').textContent=trialDevId();if($('trialTitle'))$('trialTitle').textContent=(licInfo()&&licExpired())?'授权已到期，续费请联系作者':TRIAL_DAYS+'天试用已结束';}else el.style.display='none';}renderTrialInfo();}
 function tryActivate(inputEl,msgEl){
