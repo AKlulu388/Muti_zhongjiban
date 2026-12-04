@@ -3365,29 +3365,42 @@ function paperPdfHtml(p){
   var rows=(p&&p.rows)||[];
   var ds=paperDiffStats(p);
   var day=(p.createdAt||'').slice(0,10);
-  var seenImg={},lastImgLabel='',lastNo=null,groupCore='',groupStemText='';
+  var seenImg={},lastImgLabel='',prevGroupKey='',prevGid='',prevNo='',prevSub='',prevCore='',prevStemText='';
   var CN=['一','二','三','四','五','六','七','八'];
   var secShown=0,lastSec=null,secCounts={};
   rows.forEach(function(r){var nm=gkSecName(r.section);if(nm)secCounts[nm]=(secCounts[nm]||0)+1;});
   var qs=rows.map(function(r,i){
-    var label=esc(String(r.no||'').trim()?rowLabel(r):String(i+1));
+    var noKey=String(r.no||'');
     var rawStem=String(r.stem||'');
     var cleanStem=rawStem.replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
-    var shown=rawStem;
-    var noKey=String(r.no||'');
+    var prevSubNow=r.sub?String(r.sub):'';
     var core=pdfStemCore(rawStem);
-    var sameStem=(noKey===lastNo);
-    lastNo=noKey;
-    if(sameStem&&groupCore&&core){sameStem=pdfCommonLen(core,groupCore)>=12;}
-    if(!sameStem){groupCore=core;groupStemText=cleanStem;}
-    else{
-      var n=Math.min(cleanStem.length,groupStemText.length),lcp=0;
-      while(lcp<n&&cleanStem.charAt(lcp)===groupStemText.charAt(lcp))lcp++;
-      var tail=cleanStem.slice(lcp).replace(/^[，。、；：,.;:\s\u3000]+/,'').replace(/^[（(]?\s*\d+\s*[)）]\s*/,'');
-      if(tail.length>=2)shown=tail;
+    /* 只认显式分组：组卷写入的 gid，或旧数据的「同题号 + 小题序号」；
+       两者都要求题干公共前缀够长，避免把不同题误并 */
+    var gidKey=r.gid?('G'+String(r.gid).replace(/^G/,'')):'';
+    var groupKey=gidKey||(r.sub&&noKey?('N'+noKey):'');
+    var sameStem=false;
+    if(prevCore&&core&&groupKey&&groupKey===prevGroupKey&&pdfCommonLen(core,prevCore)>=12)sameStem=true;
+    var prevGroupKeyUsed=groupKey;
+    var html='',isSub=false,label='';
+    if(!sameStem){
+      prevCore=core;prevStemText=cleanStem;prevGroupKey=groupKey;prevSub=prevSubNow;
+      label=esc(noKey?noKey:String(i+1));
+      var lead='';
+      if(r.sub&&cleanStem.indexOf('（'+r.sub+'）')<0&&cleanStem.indexOf('('+r.sub+')')<0){
+        lead='（'+esc(r.sub)+'）'+(r.sub2?esc(r.sub2):'');
+      }
+      try{html=formatStem((lead?lead+' ':'')+rawStem);}catch(e){html=esc((lead?lead+' ':'')+rawStem);}
+    }else{
+      var n=Math.min(cleanStem.length,prevStemText.length),lcp=0;
+      while(lcp<n&&cleanStem.charAt(lcp)===prevStemText.charAt(lcp))lcp++;
+      var tail=cleanStem.slice(lcp).replace(/^[，。、；：,.;:\s\u3000]+/,'').replace(/^[（(]?\s*\d+\s*[)）]\s*/,'').replace(/^[\u2460-\u2473]+\s*/,'');
+      if(tail.length<2)tail=cleanStem;
+      var sublab='';
+      if(r.sub)sublab='（'+esc(r.sub)+'）'+(r.sub2?esc(r.sub2):'');
+      isSub=true;
+      try{html=formatStem((sublab?sublab+' ':'')+tail);}catch(e){html=esc((sublab?sublab+' ':'')+tail);}
     }
-    var html='';
-    try{html=formatStem(shown);}catch(e){html=esc(shown);}
     html=html.replace(/<img[^>]*src="([^"]+)"[^>]*>/g,function(m,src){
       if(sameStem)return '';
       if(seenImg[src])return '';
@@ -3400,6 +3413,7 @@ function paperPdfHtml(p){
       head='<div class="gk-sec">'+CN[secShown]+'、'+esc(secNow)+'（本题共 '+secCounts[secNow]+' 小题）</div>';
       secShown++;
     }
+    if(isSub)return head+'<div class="pq sub"><div class="pc">'+html+'</div></div>';
     return head+'<div class="pq"><div class="pl">'+label+'．</div><div class="pc">'+html+'</div></div>';
   }).join('');
   var printCss=[
@@ -3418,6 +3432,8 @@ function paperPdfHtml(p){
     '.pq .pl{position:absolute;left:0;top:0;font-weight:700;font-size:12pt}',
     '.pq .pc{font-size:12pt}',
     '.pq .pc>p:first-child{margin-top:0!important}',
+    '.pq.sub{padding-left:9mm}',
+    '.pq.sub .subno{font-weight:700}',
     '.stem-render,.qcell,.qbody{background:none!important;border:0!important;padding:0!important;box-shadow:none!important}',
     '.opts{display:grid!important;margin:1mm 0 0!important;gap:1.5mm 6mm!important}',
     '.opts.opts-1{grid-template-columns:repeat(2,minmax(0,1fr))!important}',
@@ -3644,7 +3660,7 @@ $('btnCompose').onclick=function(){
     seq++;
     g.rows.forEach(function(r,k){
       if(!(r.stem||'').trim())return;
-      var c=JSON.parse(JSON.stringify(r));c.no=seq;c.sub=(r.sub||(k?k:0));c.sub2='';c.error='';
+      var c=JSON.parse(JSON.stringify(r));c.no=seq;c.sub=(r.sub||(k?k:0));c.sub2='';c.error='';c.gid='G'+seq;
       var ids=rowMotifIds(c);c.motifNames=ids.map(function(id){return eng.motifs[id].name;});
       rows.push(c);
     });
