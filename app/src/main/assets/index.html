@@ -2108,7 +2108,8 @@ var mtImgResolver=(function(){
   function registerBlob(rel,bytes){if(map[rel])return map[rel];if(!window.URL||!URL.createObjectURL||!window.Blob)return '';var u=URL.createObjectURL(new Blob([bytes],{type:mimeOf(rel)}));map[rel]=u;return u;}
   function preload(){if(base)return Promise.resolve();return mtFileStore.keys().then(function(ks){var ch=Promise.resolve();ks.forEach(function(k){ch=ch.then(function(){return mtFileStore.get(k).then(function(b){if(b)registerBlob(k,b);});});});return ch;});}
   function urlFor(rel){if(/^https?:/i.test(rel))return rel;if(map[rel])return map[rel];if(base)return 'file://'+base+'/'+rel;return '';}
-  return {init:init,urlFor:urlFor,registerBlob:registerBlob,preload:preload,hasBase:function(){return !!base;}};
+  function relFor(u){for(var k in map){if(map[k]===u)return k;}return '';}
+  return {init:init,urlFor:urlFor,registerBlob:registerBlob,preload:preload,hasBase:function(){return !!base;},relFor:relFor};
 })();
 function mtMigrateImages(){
   try{if(window.localStorage.getItem('mt.imgMigratedV3'))return Promise.resolve(0);}catch(e){}
@@ -3371,49 +3372,83 @@ function paperPdfHtml(p){
     '<div class="pdf-head"><div class="t">'+esc(p.title||'试卷')+'</div>'+
     '<div class="m">共 '+rows.length+' 题 · 难度 '+esc(ds.label||'')+(ds.n?'（基'+ds.c[1]+'·中'+ds.c[2]+'·难'+ds.c[3]+'）':'')+(day?' · '+esc(day):'')+'</div>'+
     '<div class="line">姓名：____________　　班级：____________　　得分：__________</div></div>'+
-    inlinePdfImages(qs.replace(/ loading="lazy"/g,'').replace(/ decoding="async"/g,''))+'</body></html>';
+    qs.replace(/ loading="lazy"/g,'').replace(/ decoding="async"/g,'')+'</body></html>';
 }
 
-/* 把打印 HTML 里的 file:// 图片换成内嵌 base64，系统打印/离屏 WebView 不会再因为读不到本地文件而丢图 */
-function inlinePdfImages(html){
-  try{
-    if(!(window.AndroidFiles&&typeof window.AndroidFiles.readFileB64==='function'))return html;
-    var base='';try{base=String(window.AndroidFiles.getBasePath()||'');}catch(e){base='';}
-    if(!base)return html;
-    var pref='file://'+base+'/';
-    var map={};
-    return html.replace(/src="([^"]+)"/g,function(m,src){
-      if(src.indexOf(pref)!==0)return m;
-      var rel=src.slice(pref.length);
-      if(!map.hasOwnProperty(rel)){
-        var b64='';try{b64=String(window.AndroidFiles.readFileB64(rel)||'');}catch(e){b64='';}
-        if(!b64)return m;
-        var ext=(rel.split('.').pop()||'png').toLowerCase();
-        var mime=ext==='png'?'image/png':(ext==='gif'?'image/gif':(ext==='webp'?'image/webp':'image/jpeg'));
-        map[rel]='data:'+mime+';base64,'+b64;
+/* 打印前把图片全部转成内嵌 data URL：blob 走 fetch，file 走桥接读盘，都不依赖离屏 WebView 的本地文件权限 */
+function pdfMimeOf(p){var e=(String(p).split('.').pop()||'png').toLowerCase();return e==='png'?'image/png':(e==='gif'?'image/gif':(e==='webp'?'image/webp':(e==='svg'?'image/svg+xml':'image/jpeg')));}
+function pdfBytesToDataUrl(bytes,mime){
+  var s='',CH=0x8000;
+  for(var i=0;i<bytes.length;i+=CH){s+=String.fromCharCode.apply(null,bytes.subarray?bytes.subarray(i,i+CH):bytes.slice(i,i+CH));}
+  return 'data:'+mime+';base64,'+btoa(s);
+}
+function pdfBlobToDataUrl(u){
+  return new Promise(function(res){
+    try{
+      fetch(u).then(function(r){return r.blob();}).then(function(b){
+        var fr=new FileReader();
+        fr.onload=function(){res(String(fr.result||''));};
+        fr.onerror=function(){res('');};
+        fr.readAsDataURL(b);
+      }).catch(function(){res('');});
+    }catch(e){res('');}
+  });
+}
+function inlinePdfImagesAsync(html){
+  return new Promise(function(resolve){
+    var pref='';
+    try{if(window.AndroidFiles&&window.AndroidFiles.getBasePath)pref='file://'+String(window.AndroidFiles.getBasePath()||'')+'/';}catch(e){pref='';}
+    var urls=[],re=/src="([^"]+)"/g,m;
+    while((m=re.exec(html))){
+      var u=m[1];
+      if(u.indexOf('data:')===0)continue;
+      if((u.indexOf('blob:')===0||u.indexOf('file:')===0)&&urls.indexOf(u)<0)urls.push(u);
+    }
+    if(!urls.length){resolve({html:html,missing:0,total:0});return;}
+    Promise.all(urls.map(function(u){
+      if(pref&&u.indexOf(pref)===0&&window.AndroidFiles&&window.AndroidFiles.readFileB64){
+        var rel=u.slice(pref.length),b64='';
+        try{b64=String(window.AndroidFiles.readFileB64(rel)||'');}catch(e){b64='';}
+        if(b64)return Promise.resolve('data:'+pdfMimeOf(rel)+';base64,'+b64);
       }
-      return 'src="'+map[rel]+'"';
-    });
-  }catch(e){return html;}
+      if(u.indexOf('blob:')===0&&window.mtImgResolver&&window.mtImgResolver.relFor&&window.mtFileStore&&window.mtFileStore.get){
+        var rel='';try{rel=window.mtImgResolver.relFor(u)||'';}catch(e){rel='';}
+        if(rel){
+          return window.mtFileStore.get(rel).then(function(bytes){
+            if(bytes&&bytes.length)return pdfBytesToDataUrl(bytes,pdfMimeOf(rel));
+            return pdfBlobToDataUrl(u);
+          }).catch(function(){return pdfBlobToDataUrl(u);});
+        }
+      }
+      return pdfBlobToDataUrl(u);
+    })).then(function(list){
+      var map={};
+      urls.forEach(function(u,i){if(list[i])map[u]=list[i];});
+      var out=html.replace(/src="([^"]+)"/g,function(mm,u){return map[u]?'src="'+map[u]+'"':mm;});
+      var missing=0;urls.forEach(function(u,i){if(!list[i])missing++;});
+      resolve({html:out,missing:missing,total:urls.length});
+    }).catch(function(){resolve({html:html,missing:urls.length,total:urls.length});});
+  });
 }
-
 function exportPaperPdf(i){
   var ps=loadPapers(),p=ps[i];if(!p){toast('试卷不存在');return;}
   var name=String(p.title||'试卷').replace(/[\\/:*?"<>|]/g,'_');
   var html;
   try{html=paperPdfHtml(p);}catch(e){toast('生成失败：'+e.message);return;}
-  if(window.AndroidExport&&typeof window.AndroidExport.exportPdf==='function'){
-    try{window.AndroidExport.exportPdf(name+'.pdf',html);toast('已打开系统打印，选「保存为 PDF」即可');}
-    catch(e){toast('导出失败：'+e.message);}
-    return;
-  }
-  var w=window.open('','_blank');
-  if(!w){toast('当前环境不支持直接导出，请在 App 内使用');return;}
-  w.document.open();w.document.write(html);w.document.close();
-  setTimeout(function(){try{w.focus();w.print();}catch(e){}},800);
-  toast('已生成打印页：在打印面板选「另存为 PDF」');
+  inlinePdfImagesAsync(html).then(function(r){
+    if(r.missing)toast('有 '+r.missing+' 张图没能读取，PDF 里会缺图');
+    if(window.AndroidExport&&typeof window.AndroidExport.exportPdf==='function'){
+      try{window.AndroidExport.exportPdf(name+'.pdf',r.html);toast('已打开系统打印，选「保存为 PDF」即可');}
+      catch(e){toast('导出失败：'+e.message);}
+      return;
+    }
+    var w=window.open('','_blank');
+    if(!w){toast('当前环境不支持直接导出，请在 App 内使用');return;}
+    w.document.open();w.document.write(r.html);w.document.close();
+    setTimeout(function(){try{w.focus();w.print();}catch(e){}},900);
+    toast('已生成打印页：在打印面板选「另存为 PDF」');
+  });
 }
-
 var paperCur=-1;
 function openPaper(i){
   var p=loadPapers()[i];if(!p)return;paperCur=i;
