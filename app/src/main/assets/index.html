@@ -377,6 +377,10 @@ input,select,textarea{border-radius:10px}
 .waitline b{font-variant-numeric:tabular-nums;font-size:15px}
 /* 试卷详情：整屏展开，不做居中悬浮 */
 #paperMask .modal{max-width:none;width:100%;height:100%;max-height:100vh;max-height:100dvh;margin:0;border-radius:0;box-shadow:none}
+#paperMask .modal{cursor:default;flex-wrap:nowrap}
+#paperMask .modal-h{gap:8px;flex-wrap:nowrap}
+#paperMask .modal-h h2{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;margin:0}
+#paperMask .modal-h #btnPaperPdf,#paperMask .modal-h #paperClose{flex:0 0 auto;white-space:nowrap}
 #paperMask .modal-b{padding:14px clamp(12px,3vw,36px) 28px}
 /* ===== 统一响应式：手机 / 竖屏平板 / 横屏平板 / 大屏 ===== */
 :root{ --solw: clamp(340px, 36vw, 520px); --padx: clamp(10px, 1.6vw, 22px); }
@@ -833,7 +837,7 @@ input,select,textarea{border-radius:10px}
 </div>
 
 <div class="mask" id="paperMask"><div class="modal" role="dialog" aria-label="试卷详情">
-  <div class="modal-h"><h2 id="paperTitle">试卷</h2><div class="spacer"></div><button class="btn ghost" id="paperClose">✕ 关闭</button></div>
+  <div class="modal-h"><h2 id="paperTitle">试卷</h2><div class="spacer"></div><button class="btn sm pri" id="btnPaperPdf">导出 PDF</button><button class="btn ghost" id="paperClose">✕ 关闭</button></div>
   <div class="modal-b" id="paperBody"></div>
 </div></div>
 
@@ -3309,15 +3313,86 @@ function renderPapers(){
   renderCpMotifs();
   $('papersList').innerHTML=filtered.map(function(o){
     var p=o.p,i=o.i;var ds=paperDiffStats(p);
-    return '<div class="card"><div class="card-h"><h2>'+esc(p.title)+'</h2><span class="sub">'+p.count+'题 · 命中'+p.hit+' · 难度'+ds.label+(ds.n?'（基'+ds.c[1]+'·中'+ds.c[2]+'·难'+ds.c[3]+'）':'')+' · '+esc((p.createdAt||'').slice(0,10))+'</span></div><div class="card-b actbar"><button class="btn sm" data-paperopen="'+i+'">打开</button><button class="btn sm" data-paperexport="'+i+'">导出</button><button class="btn sm dgr" data-paperdel="'+i+'">删除</button></div></div>';
+    return '<div class="card"><div class="card-h"><h2>'+esc(p.title)+'</h2><span class="sub">'+p.count+'题 · 命中'+p.hit+' · 难度'+ds.label+(ds.n?'（基'+ds.c[1]+'·中'+ds.c[2]+'·难'+ds.c[3]+'）':'')+' · '+esc((p.createdAt||'').slice(0,10))+'</span></div><div class="card-b actbar"><button class="btn sm" data-paperopen="'+i+'">打开</button><button class="btn sm" data-paperpdf="'+i+'">导出 PDF</button><button class="btn sm dgr" data-paperdel="'+i+'">删除</button></div></div>';
   }).join('')||'<div class="empty">'+(kw?'没有匹配的试卷':'试卷仓库为空。在「识题」页识别试卷后点「存入试卷库」。')+'</div>';
   document.querySelectorAll('[data-paperopen]').forEach(function(b){b.onclick=function(){openPaper(parseInt(b.dataset.paperopen,10));};});
-  document.querySelectorAll('[data-paperexport]').forEach(function(b){b.onclick=function(){var p=loadPapers()[parseInt(b.dataset.paperexport,10)];if(p)saveTextFile((p.title||'试卷')+'.json',JSON.stringify(p,null,1));};});
+  document.querySelectorAll('[data-paperpdf]').forEach(function(b){b.onclick=function(){exportPaperPdf(parseInt(b.dataset.paperpdf,10));};});
   document.querySelectorAll('[data-paperdel]').forEach(function(b){b.onclick=function(){var i=parseInt(b.dataset.paperdel,10);var ps=loadPapers();if(confirm('删除试卷「'+(ps[i]?ps[i].title:'')+'」？')){ps.splice(i,1);savePapersArr(ps);renderPapers();}};});
 }
 $('paperSearch').oninput=function(){renderPapers();};
+
+/* ===== 试卷导出 PDF（排版后交给系统打印面板「保存为 PDF」，图片随题走） ===== */
+function paperPdfCss(){
+  var css='';
+  try{
+    var sheets=document.styleSheets;
+    for(var i=0;i<sheets.length;i++){
+      try{var rules=sheets[i].cssRules;if(!rules)continue;
+        for(var j=0;j<rules.length;j++){try{css+=rules[j].cssText+'\n';}catch(e){}}
+      }catch(e){}
+    }
+  }catch(e){}
+  if(!css){var st=document.querySelectorAll('style');for(var k=0;k<st.length;k++)css+=st[k].textContent+'\n';}
+  return css;
+}
+function paperPdfHtml(p){
+  var rows=(p&&p.rows)||[];
+  var ds=paperDiffStats(p);
+  var day=(p.createdAt||'').slice(0,10);
+  var qs=rows.map(function(r,i){
+    var label=esc(String(r.no||'').trim()?rowLabel(r):String(i+1));
+    var html='';
+    try{html=formatStem(r.stem);}catch(e){html=esc(String(r.stem||''));}
+    return '<div class="pq"><div class="pl">'+label+'．</div><div class="pc">'+html+'</div></div>';
+  }).join('');
+  var printCss=[
+    '@page{size:A4;margin:14mm 12mm}',
+    'html,body{background:#fff!important;color:#000!important}',
+    'body{font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;font-size:11.5pt;line-height:1.75;margin:0;padding:0}',
+    '.pdf-head{text-align:center;margin:0 0 8mm}',
+    '.pdf-head .t{font-size:17pt;font-weight:700;line-height:1.5}',
+    '.pdf-head .m{font-size:9pt;color:#555;margin-top:2mm}',
+    '.pdf-head .line{margin-top:6mm;font-size:10pt;text-align:left;border-bottom:1px solid #ddd;padding-bottom:2mm}',
+    '.pq{page-break-inside:avoid;margin:0 0 6mm}',
+    '.pq .pl{font-weight:700;font-size:11pt;margin-bottom:1mm}',
+    '.pq .pc{font-size:11.5pt}',
+    '.stem-render,.qcell,.qbody{background:none!important;border:0!important;padding:0!important;box-shadow:none!important}',
+    '.opts{display:grid!important;margin:2mm 0 0!important;gap:1.5mm 6mm!important}',
+    '.opts.opts-1{grid-template-columns:minmax(0,1fr)!important}',
+    '.opts.opts-2{grid-template-columns:repeat(2,minmax(0,1fr))!important}',
+    '.opts.opts-4{grid-template-columns:repeat(4,minmax(0,1fr))!important}',
+    '.opt{background:none!important;border:0!important;padding:0!important;min-width:0!important}',
+    '.qimg{max-width:100%!important;height:auto!important;border:0!important;margin:2mm 0!important}',
+    '.katex-display{margin:1.5mm 0!important;overflow:visible!important}',
+    '.mini,.pill{display:none!important}',
+    'table{max-width:100%}'
+  ].join('\n');
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'+paperPdfCss()+'\n'+printCss+'</style></head><body>'+
+    '<div class="pdf-head"><div class="t">'+esc(p.title||'试卷')+'</div>'+
+    '<div class="m">共 '+rows.length+' 题 · 难度 '+esc(ds.label||'')+(ds.n?'（基'+ds.c[1]+'·中'+ds.c[2]+'·难'+ds.c[3]+'）':'')+(day?' · '+esc(day):'')+'</div>'+
+    '<div class="line">姓名：____________　　班级：____________　　得分：__________</div></div>'+
+    qs.replace(/ loading="lazy"/g,'').replace(/ decoding="async"/g,'')+'</body></html>';
+}
+function exportPaperPdf(i){
+  var ps=loadPapers(),p=ps[i];if(!p){toast('试卷不存在');return;}
+  var name=String(p.title||'试卷').replace(/[\\/:*?"<>|]/g,'_');
+  var html;
+  try{html=paperPdfHtml(p);}catch(e){toast('生成失败：'+e.message);return;}
+  if(window.AndroidExport&&typeof window.AndroidExport.exportPdf==='function'){
+    try{window.AndroidExport.exportPdf(name+'.pdf',html);toast('已打开系统打印，选「保存为 PDF」即可');}
+    catch(e){toast('导出失败：'+e.message);}
+    return;
+  }
+  var w=window.open('','_blank');
+  if(!w){toast('当前环境不支持直接导出，请在 App 内使用');return;}
+  w.document.open();w.document.write(html);w.document.close();
+  setTimeout(function(){try{w.focus();w.print();}catch(e){}},800);
+  toast('已生成打印页：在打印面板选「另存为 PDF」');
+}
+
+var paperCur=-1;
 function openPaper(i){
-  var p=loadPapers()[i];if(!p)return;
+  var p=loadPapers()[i];if(!p)return;paperCur=i;
   var ds=paperDiffStats(p);
   $('paperTitle').textContent=p.title+' · 难度'+ds.label+(ds.n?'（基'+ds.c[1]+'·中'+ds.c[2]+'·难'+ds.c[3]+'）':'');
   $('paperBody').innerHTML=(p.rows||[]).map(function(r,ri){
@@ -3333,6 +3408,7 @@ function openPaper(i){
   $('paperMask').classList.add('on');
 }
 $('paperClose').onclick=function(){$('paperMask').classList.remove('on');};
+$('btnPaperPdf').onclick=function(){if(paperCur>=0)exportPaperPdf(paperCur);};
 $('btnImportPaper').onclick=function(){$('paperLibFile').click();};
 $('paperLibFile').onchange=function(){var f=this.files[0];if(!f)return;readFile(f,function(t){
   try{var p=JSON.parse(t);if(!p.rows)throw new Error('格式不对');var ps=loadPapers();p.id=Date.now();ps.push(p);savePapersArr(ps);renderPapers();toast('试卷已导入');}catch(e){toast('导入失败：'+e.message);}});this.value='';};

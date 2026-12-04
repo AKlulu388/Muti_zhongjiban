@@ -338,6 +338,8 @@ class AndroidExportBridge(
         wv.settings.apply {
             javaScriptEnabled = false
             allowFileAccess = true
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = true
             loadWithOverviewMode = false
             useWideViewPort = false
             textZoom = 100
@@ -350,7 +352,7 @@ class AndroidExportBridge(
 
         wv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
-                view?.postDelayed({ openPrintPanel(wv, name, width, height) }, 600)
+                view?.postDelayed({ openPrintPanel(wv, name, width, height) }, 1200)
             }
         }
         wv.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
