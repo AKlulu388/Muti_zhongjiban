@@ -20,6 +20,19 @@ android {
         // GGUF 被 zip 压缩后必须解压到内存才能读，直接不压缩
     }
 
+    signingConfigs {
+        create("ci") {
+            val ks = System.getenv("KEYSTORE_FILE")
+            val ksFile = java.io.File(ks ?: "")
+            if (!ks.isNullOrBlank() && ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS") ?: "motibank"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -27,8 +40,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 用 debug 签名，手机上直接能装，不需要另配 keystore
-            signingConfig = signingConfigs.getByName("debug")
+            // 配了 KEYSTORE_FILE（GitHub Secrets 提供）就用固定证书签名；否则退回 debug 签名
+            signingConfig = if (!System.getenv("KEYSTORE_FILE").isNullOrBlank())
+                signingConfigs.getByName("ci") else signingConfigs.getByName("debug")
         }
     }
 

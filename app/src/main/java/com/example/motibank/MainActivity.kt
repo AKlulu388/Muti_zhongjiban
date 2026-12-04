@@ -11,6 +11,7 @@ import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import android.webkit.ConsoleMessage
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -68,6 +69,7 @@ class MainActivity : Activity() {
         }
 
         webView.addJavascriptInterface(ShellBridge(), "AndroidShell")
+        webView.addJavascriptInterface(DeviceBridge(), "Android")
         webView.addJavascriptInterface(AndroidFilesBridge(this), "AndroidFiles")
         exportBridge = AndroidExportBridge(this, webView)
         webView.addJavascriptInterface(exportBridge, "AndroidExport")
@@ -206,6 +208,31 @@ class MainActivity : Activity() {
             return
         }
         super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /** 稳定设备码来源：Widevine deviceUniqueId > ANDROID_ID */
+    inner class DeviceBridge {
+        @JavascriptInterface
+        fun getDeviceId(): String {
+            val wv = widevineId()
+            if (!wv.isNullOrBlank() && wv.length >= 8) return "WV|$wv"
+            val aid = try {
+                Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: ""
+            } catch (e: Throwable) { "" }
+            return if (aid.length >= 8) "AID|$aid" else ""
+        }
+
+        private fun widevineId(): String? = try {
+            val uuid = java.util.UUID.fromString("edef8ba9-79d6-4ace-a3c8-27dcd51d21ed")
+            val drm = android.media.MediaDrm(uuid)
+            try {
+                val bytes = drm.getPropertyByteArray(android.media.MediaDrm.PROPERTY_DEVICE_UNIQUE_ID)
+                if (bytes == null || bytes.isEmpty()) null else bytes.joinToString("") { String.format("%02x", it) }
+            } finally { try { drm.release() } catch (e: Throwable) {} }
+        } catch (e: Throwable) { null }
+
+        @JavascriptInterface
+        fun getDeviceModel(): String = try { android.os.Build.MODEL ?: "" } catch (e: Throwable) { "" }
     }
 
     /** 只保留与识别无关的系统能力（内存、电池白名单） */

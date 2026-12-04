@@ -3486,8 +3486,16 @@ function tLoad(k,d){try{var v=window.localStorage.getItem(k);return v?JSON.parse
 function tSave(k,v){try{window.localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 function trialHash(str){var h1=0xdeadbeef,h2=0x41c6ce57;for(var i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677);}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return ((h2>>>0).toString(36)+(h1>>>0).toString(36)).toUpperCase();}
 function trialDevId(){
-  try{if(window.Android&&typeof window.Android.getDeviceId==='function'){var hw=String(window.Android.getDeviceId()||'');if(hw.length>=8&&hw!=='9774d56d682e549c')return trialHash('HW|'+hw).replace(/[^A-Z0-9]/g,'').slice(0,6);}}catch(e){}
-  var id=tLoad('mt.devId',null);if(!id){id=(Date.now().toString(36)+Math.random().toString(36).slice(2,8)).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(-6);tSave('mt.devId',id);}return id;}
+  // ① 老安装：沿用已存的设备码，保证历史激活码继续有效
+  var saved=tLoad('mt.devId',null);if(saved)return saved;
+  // ② 新装/重装：用系统 ANDROID_ID 派生，卸载重装、清数据都不变（恢复出厂设置才会变）
+  try{if(window.Android&&typeof window.Android.getDeviceId==='function'){
+    var raw=String(window.Android.getDeviceId()||'').trim();
+    var core=raw.indexOf('|')>0?raw.slice(raw.indexOf('|')+1):raw;
+    if(core.length>=8&&core!=='9774d56d682e549c')return trialHash('HW|'+raw).replace(/[^A-Z0-9]/g,'').slice(0,6);
+  }}catch(e){}
+  // ③ 兜底：没有系统 ID 才随机（浏览器/模拟器）
+  var id=(Date.now().toString(36)+Math.random().toString(36).slice(2,8)).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(-6);tSave('mt.devId',id);return id;}
 function trialCode(devId){var h=hmacSha256(TRIAL_SECRET,'MT-LIC-v2|'+String(devId).toUpperCase().trim()).toUpperCase();return h.slice(0,4)+'-'+h.slice(4,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16);}
 function trialCodeLegacy(devId){var s=trialHash(String(devId).toUpperCase().trim()+'|'+TRIAL_SECRET_V1).replace(/[^A-Z0-9]/g,'');while(s.length<8)s+='0';return s.slice(0,4)+'-'+s.slice(4,8);}
 var LIC_EPOCH=Date.UTC(2020,0,1),PLAN_DAYS={M1:30,M3:90,PM:0};

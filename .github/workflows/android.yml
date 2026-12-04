@@ -47,7 +47,21 @@ jobs:
           unzip -q /tmp/gradle.zip -d $RUNNER_TEMP
           echo "$RUNNER_TEMP/gradle-8.9/bin" >> $GITHUB_PATH
 
+      - name: 写入签名证书（可选）
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/motibank.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/motibank.jks" >> "$GITHUB_ENV"
+            echo "已使用固定签名证书"
+          else
+            echo "未配置 KEYSTORE_BASE64，本次使用 debug 签名（设备码可能随签名变化）"
+          fi
+
       - name: 编译 APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: 上传 APK
