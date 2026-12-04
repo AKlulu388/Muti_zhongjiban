@@ -2096,14 +2096,18 @@ var mtFileStore=(function(){
     return openIdb().then(function(db){if(!db)return null;return new Promise(function(res){try{var rq=db.transaction('files').objectStore('files').get(rel);rq.onsuccess=function(){res(rq.result||null);};rq.onerror=function(){res(null);};}catch(e){res(null);}});});
   }
   function keys(){
-    if(apk())return Promise.resolve([]);
+    if(apk()){try{var arr=JSON.parse(bridge().listFiles('papers')||'[]');return Promise.resolve(arr);}catch(e){return Promise.resolve([]);}}
     return openIdb().then(function(db){var ks=Object.keys(mem);if(!db)return ks;return new Promise(function(res){try{var rq=db.transaction('files').objectStore('files').getAllKeys();rq.onsuccess=function(){res(ks.concat(rq.result||[]));};rq.onerror=function(){res(ks);};}catch(e){res(ks);}});});
   }
   return {put:put,get:get,keys:keys,apk:apk,bytesToB64:bytesToB64,b64ToBytes:b64ToBytes,_mem:mem};
 })();
 var mtImgResolver=(function(){
   var map={},base='';
-  function init(){var b=window.AndroidFiles;if(b&&b.getBasePath){try{if(b.hasAllFiles())base=b.getBasePath();}catch(e){}}}
+  function init(){var b=window.AndroidFiles;if(!b)return;try{
+    if(b.hasAllFiles()){
+      if(b.getBasePath){var p=b.getBasePath();if(p)base=p;}
+    }
+  }catch(e){}}
   function mimeOf(p){var e=(p.split('.').pop()||'').toLowerCase();return e==='png'?'image/png':e==='gif'?'image/gif':e==='webp'?'image/webp':'image/jpeg';}
   function registerBlob(rel,bytes){if(map[rel])return map[rel];if(!window.URL||!URL.createObjectURL||!window.Blob)return '';var u=URL.createObjectURL(new Blob([bytes],{type:mimeOf(rel)}));map[rel]=u;return u;}
   function preload(){if(base)return Promise.resolve();return mtFileStore.keys().then(function(ks){var ch=Promise.resolve();ks.forEach(function(k){ch=ch.then(function(){return mtFileStore.get(k).then(function(b){if(b)registerBlob(k,b);});});});return ch;});}
@@ -2360,6 +2364,7 @@ function imgSplit(s){
     out+=esc(s.slice(last,m.index));
     var src=m[2],url=/^(https?:|blob:|data:)/i.test(src)?src:mtImgResolver.urlFor(src);
     if(url)out+='<img class="qimg" loading="lazy" decoding="async" alt="'+esc(m[1])+'" src="'+esc(url)+'">';
+    else if(window.AndroidFiles&&!window.AndroidFiles.hasAllFiles())out+='<span class="qimg-miss">未授权访问文件夹（点设置里的“文件权限”开启）：'+esc(src)+'</span>';
     else out+='<span class="qimg-miss">图片缺失：'+esc(src)+'</span>';
     last=m.index+m[0].length;
   }

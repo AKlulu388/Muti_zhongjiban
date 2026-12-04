@@ -68,6 +68,14 @@ class AndroidFilesBridge(private val ctx: Activity) {
         }
     }
 
+    /** 「下载/moti」的绝对路径，WebView 里拼 file:// 用 */
+    @JavascriptInterface
+    fun getBasePath(): String = try {
+        baseDir().absolutePath
+    } catch (e: Throwable) {
+        ""
+    }
+
     @JavascriptInterface
     fun hasAllFiles(): Boolean = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
