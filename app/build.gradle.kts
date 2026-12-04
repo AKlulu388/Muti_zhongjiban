@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -23,7 +25,7 @@ android {
     signingConfigs {
         create("ci") {
             val ks = System.getenv("KEYSTORE_FILE")
-            val ksFile = java.io.File(ks ?: "")
+            val ksFile = File(ks ?: "")
             if (!ks.isNullOrBlank() && ksFile.exists()) {
                 storeFile = ksFile
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
