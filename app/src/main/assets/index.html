@@ -3371,8 +3371,32 @@ function paperPdfHtml(p){
     '<div class="pdf-head"><div class="t">'+esc(p.title||'试卷')+'</div>'+
     '<div class="m">共 '+rows.length+' 题 · 难度 '+esc(ds.label||'')+(ds.n?'（基'+ds.c[1]+'·中'+ds.c[2]+'·难'+ds.c[3]+'）':'')+(day?' · '+esc(day):'')+'</div>'+
     '<div class="line">姓名：____________　　班级：____________　　得分：__________</div></div>'+
-    qs.replace(/ loading="lazy"/g,'').replace(/ decoding="async"/g,'')+'</body></html>';
+    inlinePdfImages(qs.replace(/ loading="lazy"/g,'').replace(/ decoding="async"/g,''))+'</body></html>';
 }
+
+/* 把打印 HTML 里的 file:// 图片换成内嵌 base64，系统打印/离屏 WebView 不会再因为读不到本地文件而丢图 */
+function inlinePdfImages(html){
+  try{
+    if(!(window.AndroidFiles&&typeof window.AndroidFiles.readFileB64==='function'))return html;
+    var base='';try{base=String(window.AndroidFiles.getBasePath()||'');}catch(e){base='';}
+    if(!base)return html;
+    var pref='file://'+base+'/';
+    var map={};
+    return html.replace(/src="([^"]+)"/g,function(m,src){
+      if(src.indexOf(pref)!==0)return m;
+      var rel=src.slice(pref.length);
+      if(!map.hasOwnProperty(rel)){
+        var b64='';try{b64=String(window.AndroidFiles.readFileB64(rel)||'');}catch(e){b64='';}
+        if(!b64)return m;
+        var ext=(rel.split('.').pop()||'png').toLowerCase();
+        var mime=ext==='png'?'image/png':(ext==='gif'?'image/gif':(ext==='webp'?'image/webp':'image/jpeg'));
+        map[rel]='data:'+mime+';base64,'+b64;
+      }
+      return 'src="'+map[rel]+'"';
+    });
+  }catch(e){return html;}
+}
+
 function exportPaperPdf(i){
   var ps=loadPapers(),p=ps[i];if(!p){toast('试卷不存在');return;}
   var name=String(p.title||'试卷').replace(/[\\/:*?"<>|]/g,'_');
