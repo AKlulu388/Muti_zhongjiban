@@ -198,6 +198,11 @@ textarea{width:100%;resize:vertical}
 .dlg{background:#fff;border-radius:var(--r);max-width:400px;width:100%;box-shadow:var(--sh-lg);overflow:hidden}
 .dlg-b{padding:16px 16px 6px;font-size:14.5px;line-height:1.6}
 .dlg-f{padding:12px 14px;display:flex;gap:8px;justify-content:flex-end}
+/* 试卷弹窗与解法面板并排：解法打开时试卷让位，不遮挡题干 */
+@media (min-width:900px){
+  body.sol-open #paperMask .modal{width:calc(100% - var(--solw));margin-left:0;margin-right:0}
+  body.sol-open #paperMask{background:rgba(15,23,38,.35)}
+}
 #btnPaperEdit{white-space:nowrap}
 .toast{pointer-events:none;position:fixed;left:50%;bottom:74px;transform:translateX(-50%) translateY(12px);background:#16202f;color:#fff;padding:10px 15px;border-radius:11px;font-size:13px;box-shadow:var(--sh-lg);opacity:0;pointer-events:none;transition:.22s;z-index:200;max-width:calc(100% - 26px)}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -404,7 +409,7 @@ input,select,textarea{border-radius:10px}
 
 /* 解法面板：窄屏整屏铺开（不悬浮），宽屏右侧停靠 */
 @media (max-width:899px){
-  .sol-panel{width:100%!important;max-width:none!important;box-shadow:none!important;border-left:none;transform:translateY(100%)}
+  .sol-panel{width:100%!important;max-width:none!important;box-shadow:none!important;border-left:none;top:auto;height:72vh;max-height:72vh;border-radius:16px 16px 0 0;transform:translateY(100%)}
   .sol-panel.on{transform:translateY(0)}
   body.sol-open .main{margin-right:0!important}
 }
@@ -3634,13 +3639,16 @@ function peRenderPick(kind,ri,key,q){
     return '<div data-add="'+kind+','+ri+','+(key||'')+','+i+'" style="padding:8px 6px;border-bottom:1px solid #eee;font-size:13px;cursor:pointer'+(on?';background:#eef5ff':'')+'"><b>'+esc(m.name)+'</b> <span class="mini gray">'+esc(m.chapter||m.subject||'')+'</span></div>';
   }).join(''):'<div class="empty" style="padding:8px">没有匹配的母题</div>';
 }
-function mtLink(r,ri,kind,key,label){
+function mtChapter(n){
+  for(var i=0;i<eng.motifs.length;i++){if(eng.motifs[i].name===n)return eng.motifs[i].chapter||'';}
+  return '';
+}
+function mtRows(r,ri,kind,key){
   var arr=(kind==='o'?((r.optionMotifs||{})[key]||[]):kind==='s'?((r.subMotifs||{})[key]||[]):(r.motifNames||[]));
-  if(!arr.length)return '';
-  var links=arr.map(function(n,k){
-    return '<a href="javascript:void(0)" data-papel="'+kind+','+ri+','+(key||'')+','+k+'" style="color:var(--pri);text-decoration:none;border-bottom:1px dashed var(--pri)">'+esc(n)+'</a>';
-  }).join(' ');
-  return '<span style="display:inline-block;margin:2px 12px 2px 0"><b style="color:#16202f">'+label+'</b> '+links+'</span>';
+  return arr.map(function(n,k){
+    return '<div class="vline" data-papel="'+kind+','+ri+','+(key||'')+','+k+'" style="cursor:pointer;padding:3px 0">'
+      +'<b style="color:var(--pri)">'+esc(n)+'</b> <span class="mini gray">'+esc(mtChapter(n))+'</span> <span class="mini acc">点击看解法详情 ›</span></div>';
+  }).join('');
 }
 function openPaper(i){
   var p=loadPapers()[i];if(!p)return;paperCur=i;paperDraft=null;paperEditBtn(true);
@@ -3649,11 +3657,15 @@ function openPaper(i){
   $('paperBody').innerHTML=(p.rows||[]).map(function(r,ri){
     var ids=rowMotifIds(r),names=ids.map(function(id){return eng.motifs[id].name;}),d=rowDiff(r);
     var om=r.optionMotifs||{},sm=r.subMotifs||{};
-    var optLine=Object.keys(om).filter(function(k){return (om[k]||[]).length;}).map(function(k){return mtLink(r,ri,'o',k,k);}).join('');
-    var subLine=Object.keys(sm).filter(function(k){return (sm[k]||[]).length;}).map(function(k){return mtLink(r,ri,'s',k,'（'+k+'）');}).join('');
-    return '<div class="sol-motif"><div class="mname">'+esc(rowLabel(r))+(r.section?' <span class="mini gray">'+esc(r.section)+'</span>':'')+' <span class="mini'+(d===3?' teal':' gray')+'">'+(d?DIFF_L[d]:'未识别')+'</span></div><div class="stem-render">'+formatStem(r.stem)+'</div><div class="meta">母题：'+esc(names.join(' + ')||'未识别')+(ids.length?' <a href="javascript:void(0)" data-papsol="'+ri+'" style="color:var(--pri)">查看解法 ›</a>':'')+'</div>'
-      +(optLine?'<div class="meta" style="color:#5b6b7f;line-height:1.9">选项母题（点名称看解法）：'+optLine+'</div>':'')
-      +(subLine?'<div class="meta" style="color:#5b6b7f;line-height:1.9">小问母题（点名称看解法）：'+subLine+'</div>':'')
+    var optLine=Object.keys(om).filter(function(k){return (om[k]||[]).length;}).map(function(k){
+      return '<div style="margin:4px 0"><span class="mini" style="color:#667">选项 '+k+'</span>'+mtRows(r,ri,'o',k)+'</div>';
+    }).join('');
+    var subLine=Object.keys(sm).filter(function(k){return (sm[k]||[]).length;}).map(function(k){
+      return '<div style="margin:4px 0"><span class="mini" style="color:#667">小问（'+k+'）</span>'+mtRows(r,ri,'s',k)+'</div>';
+    }).join('');
+    return '<div class="sol-motif"><div class="mname">'+esc(rowLabel(r))+(r.section?' <span class="mini gray">'+esc(r.section)+'</span>':'')+' <span class="mini'+(d===3?' teal':' gray')+'">'+(d?DIFF_L[d]:'未识别')+'</span></div><div class="stem-render">'+formatStem(r.stem)+'</div><div class="meta">母题：'+(ids.length?('<a href="javascript:void(0)" data-papsol="'+ri+'" class="mini acc" style="text-decoration:none">全部解法 ›</a>'):'<span class="mini gray">未识别</span>')+'</div>'+mtRows(r,ri,'q','')
+      +(optLine?'<div class="meta" style="color:#5b6b7f">选项母题（点每条看解法）：</div>'+optLine:'')
+      +(subLine?'<div class="meta" style="color:#5b6b7f">小问母题（点每条看解法）：</div>'+subLine:'')
       +'</div>';
   }).join('');
   document.querySelectorAll('#paperBody [data-papsol]').forEach(function(a){a.onclick=function(){
