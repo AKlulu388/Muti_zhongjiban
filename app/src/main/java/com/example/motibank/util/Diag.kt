@@ -31,7 +31,7 @@ object Diag {
         stageFile = File(dir, "native.stage")
         line("BOOT", "${Build.MANUFACTURER} ${Build.MODEL} SDK${Build.VERSION.SDK_INT} " +
                 "ABI=${Build.SUPPORTED_ABIS.joinToString()} 堆上限=${Runtime.getRuntime().maxMemory() / 1048576}MB " +
-                "构建=20261205-v67")
+                "构建=20261205-v68")
     }
 
     fun nativeLogPath(): String = nativeFile?.absolutePath ?: ""

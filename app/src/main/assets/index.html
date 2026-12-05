@@ -198,6 +198,7 @@ textarea{width:100%;resize:vertical}
 .dlg{background:#fff;border-radius:var(--r);max-width:400px;width:100%;box-shadow:var(--sh-lg);overflow:hidden}
 .dlg-b{padding:16px 16px 6px;font-size:14.5px;line-height:1.6}
 .dlg-f{padding:12px 14px;display:flex;gap:8px;justify-content:flex-end}
+#btnPaperEdit{white-space:nowrap}
 .toast{pointer-events:none;position:fixed;left:50%;bottom:74px;transform:translateX(-50%) translateY(12px);background:#16202f;color:#fff;padding:10px 15px;border-radius:11px;font-size:13px;box-shadow:var(--sh-lg);opacity:0;pointer-events:none;transition:.22s;z-index:200;max-width:calc(100% - 26px)}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 .foot{color:var(--ink3);font-size:12px;line-height:1.7;padding:2px 2px 0}
@@ -3587,12 +3588,23 @@ function openPaper(i){
     var ids=rowMotifIds(r);
     var names=ids.map(function(id){return eng.motifs[id].name;});
     var d=rowDiff(r);var om=r.optionMotifs||{};
-    var optLine=Object.keys(om).filter(function(k){return (om[k]||[]).length;}).map(function(k){return k+'·'+om[k].join('/');}).join('　');
-    return '<div class="sol-motif"><div class="mname">'+esc(rowLabel(r))+(r.section?' <span class="mini gray">'+esc(r.section)+'</span>':'')+' <span class="mini'+(d===3?' teal':' gray')+'">'+(d?DIFF_L[d]:'未识别')+'</span></div><div class="stem-render">'+formatStem(r.stem)+'</div><div class="meta">母题：'+esc(names.join(' + ')||'未识别')+(ids.length?' <a href="javascript:void(0)" data-papsol="'+ri+'" style="color:var(--pri)">查看解法 ›</a>':'')+'</div>'+(optLine?'<div class="meta" style="color:#5b6b7f">选项母题：'+esc(optLine)+'</div>':'')+'</div>';
+    var optLine=Object.keys(om).filter(function(k){return (om[k]||[]).length;}).map(function(k){
+      var links=(om[k]||[]).map(function(n){
+        var mid=-1;for(var mi=0;mi<eng.motifs.length;mi++){if(eng.motifs[mi].name===n){mid=mi;break;}}
+        return '<a href="javascript:void(0)" data-papopt="'+ri+','+mid+'" style="color:var(--pri);text-decoration:none;border-bottom:1px dashed var(--pri)">'+esc(n)+'</a>';
+      }).join(' ');
+      return '<span style="display:inline-block;margin:2px 12px 2px 0"><b style="color:#16202f">'+k+'</b> '+links+'</span>';
+    }).join('');
+    return '<div class="sol-motif"><div class="mname">'+esc(rowLabel(r))+(r.section?' <span class="mini gray">'+esc(r.section)+'</span>':'')+' <span class="mini'+(d===3?' teal':' gray')+'">'+(d?DIFF_L[d]:'未识别')+'</span></div><div class="stem-render">'+formatStem(r.stem)+'</div><div class="meta">母题：'+esc(names.join(' + ')||'未识别')+(ids.length?' <a href="javascript:void(0)" data-papsol="'+ri+'" style="color:var(--pri)">查看解法 ›</a>':'')+'</div>'+(optLine?'<div class="meta" style="color:#5b6b7f;line-height:1.9">选项母题（点名称看解法）：'+optLine+'</div>':'')+'</div>';
   }).join('');
   document.querySelectorAll('#paperBody [data-papsol]').forEach(function(a){a.onclick=function(){
     var r=p.rows[parseInt(a.dataset.papsol,10)];
     openSolution(rowMotifIds(r),r.stem,-1);
+  };});
+  document.querySelectorAll('#paperBody [data-papopt]').forEach(function(a){a.onclick=function(){
+    var parts=a.dataset.papopt.split(','),ri=+parts[0],mid=+parts[1],r=p.rows[ri];
+    if(!r||mid<0||!eng.motifs[mid]){toast('该母题不在当前题库，请重新挂载');return;}
+    openSolution([mid],r.stem,-1);
   };});
   $('paperMask').classList.add('on');
 }
@@ -3622,7 +3634,8 @@ function peChips(names,kind,ri,key){
   if(!names||!names.length)return '<span class="mini gray">未挂母题</span>';
   return names.map(function(n,k){
     var attr=kind==='o'?('data-ounmotif="'+ri+','+key+','+k+'"'):('data-unmotif="'+ri+','+k+'"');
-    return '<span class="tagbtn on" style="display:inline-flex;align-items:center;gap:6px">'+esc(n)+' <a href="javascript:void(0)" '+attr+' style="color:#c0392b;text-decoration:none;font-weight:700">×</a></span>';
+    var solAttr=kind==='o'?('data-pesol="o,'+ri+','+key+','+k+'"'):('data-pesol="q,'+ri+',,'+k+'"');
+    return '<span class="tagbtn on" style="display:inline-flex;align-items:center;gap:6px"><a href="javascript:void(0)" '+solAttr+' style="color:inherit;text-decoration:none">'+esc(n)+'</a> <a href="javascript:void(0)" '+attr+' style="color:#c0392b;text-decoration:none;font-weight:700">×</a></span>';
   }).join('');
 }
 function peSyncChips(ri){var el=document.querySelector('[data-chips="'+ri+'"]');if(el)el.innerHTML=peChips(paperDraft.rows[ri].motifNames||[],'q',ri,'');}
@@ -3697,6 +3710,16 @@ function renderPaperEdit(){
     var parts=inp.dataset.oq.split(',');peRenderPick(parts[0],inp.value,parts[1]);
   };});
   $('paperBody').onclick=function(ev){
+    var sl=ev.target&&ev.target.closest?ev.target.closest('[data-pesol]'):null;
+    if(sl){
+      ev.preventDefault();
+      var q0=sl.getAttribute('data-pesol').split(','),r0=+q0[1],k0=q0[2],i0=+q0[3];
+      var row0=paperDraft.rows[r0];
+      var nm=q0[0]==='o'?((peOptArrs(row0)[k0]||[])[i0]):(row0.motifNames||[])[i0];
+      var id0=-1;for(var z=0;z<eng.motifs.length;z++){if(eng.motifs[z].name===nm){id0=z;break;}}
+      if(id0<0){toast('该母题不在当前题库');return;}
+      openSolution([id0],row0.stem,-1);return;
+    }
     var a=ev.target&&ev.target.closest?ev.target.closest('[data-unmotif],[data-ounmotif]'):null;
     if(!a)return;ev.preventDefault();
     if(a.hasAttribute('data-unmotif')){
