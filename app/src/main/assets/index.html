@@ -3645,9 +3645,10 @@ function mtChapter(n){
 }
 function mtRows(r,ri,kind,key){
   var arr=(kind==='o'?((r.optionMotifs||{})[key]||[]):kind==='s'?((r.subMotifs||{})[key]||[]):(r.motifNames||[]));
+  var col=kind==='o'?'#b26a00':(kind==='s'?'#0b7a66':'var(--pri)');
   return arr.map(function(n,k){
     return '<div class="vline" data-papel="'+kind+','+ri+','+(key||'')+','+k+'" style="cursor:pointer;padding:3px 0">'
-      +'<b style="color:var(--pri)">'+esc(n)+'</b> <span class="mini gray">'+esc(mtChapter(n))+'</span> <span class="mini acc">点击看解法详情 ›</span></div>';
+      +'<b style="color:'+col+'">'+esc(n)+'</b> <span class="mini gray">'+esc(mtChapter(n))+'</span> <span class="mini acc">点击看解法详情 ›</span></div>';
   }).join('');
 }
 function openPaper(i){
